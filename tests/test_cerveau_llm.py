@@ -103,6 +103,9 @@ def test_la_reflexion_a_la_place_de_finir(service, monkeypatch):
     monkeypatch.setenv("LLM_THINKING", "1")
     produire(url)
     assert (appels[0]["max_tokens"], appels[-1]["max_tokens"]) == (512, 2048)
+    # La réflexion a son propre budget, sous le plafond : il reste de quoi répondre.
+    assert "reasoning_budget_tokens" not in appels[0]
+    assert appels[-1]["reasoning_budget_tokens"] < appels[-1]["max_tokens"]
 
 
 def test_le_chef_sait_si_la_commande_est_deja_close(service):
