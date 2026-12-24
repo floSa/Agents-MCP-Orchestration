@@ -45,8 +45,12 @@ from usine.trace import Trace  # noqa: E402
 #   finalize(self, sortie)         -> après la production (facultatif)
 # ======================================================================================
 class Renderer:
-    def on_event(self, evenement: dict) -> None: ...
-    def finalize(self, sortie: dict) -> None: ...
+    # Pas de « ... » comme corps de méthode : Streamlit l'affiche à l'écran (« Ellipsis »).
+    def on_event(self, evenement: dict) -> None:
+        pass
+
+    def finalize(self, sortie: dict) -> None:
+        pass
 
 
 class GrapheAnime(Renderer):
