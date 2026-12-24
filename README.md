@@ -66,6 +66,9 @@ uv run python -m usine.main "2 motos + 2 voitures"
 uv run streamlit run usine/streamlit_app.py
 ```
 
+Le deroule se suit en direct et reste a l'ecran apres la production : changer de mode d'affichage
+le rejoue autrement, sans relancer.
+
 Par defaut, `LLM_PROVIDER=fake` : tout tourne sans modele, de facon deterministe — pratique pour
 explorer l'architecture. Une commande accepte 24 machines au plus (motos, voitures, camions) ;
 une commande mal comprise est refusee, avec un message. Pour brancher le cerveau sur le service LLM central
@@ -97,7 +100,8 @@ garde-fous. Compter environ 0,4 s par decision, soit 10 s pour une voiture et 30
 Adresse depuis l'hote : `http://127.0.0.1:8080/v1` (`LLM_BASE_URL`). Le service doit etre demarre
 (`curl -H "Authorization: Bearer <cle>" http://127.0.0.1:8080/v1/models` doit lister `chat`).
 La cle reste dans le `.env` local, jamais dans git. La reflexion du modele est coupee par requete
-(`LLM_THINKING=1` pour l'activer : tres lent, de 5 a 50 s par decision). Contexte : 16 384 jetons par requete.
+(`LLM_THINKING=1` pour l'activer : tres lent, de 5 a 50 s par decision, soit plusieurs minutes pour
+une seule moto ; la reflexion est limitee a 1 024 jetons par decision). Contexte : 16 384 jetons par requete.
 
 ---
 
@@ -127,7 +131,8 @@ docker compose up --build
 En mode `llm`, le deroule reste celui des regles : une reponse invalide du modele est relancee deux
 fois, puis corrigee (evenement `garde-fou` du journal). Une panne passagere du service est absorbee
 de la meme facon. Service injoignable, cle refusee ou 3 pannes de suite : la production s'arrete avec
-un message clair. Meme arret si un outil echoue. Service fige : jusqu'a 3 minutes avant l'arret.
+un message clair. Meme arret si un outil echoue. Service fige : jusqu'a 3 minutes avant l'arret
+(9 minutes avec `LLM_THINKING=1`).
 
 Tests (sans modele ni reseau exterieur) : `uv run pytest`.
 
