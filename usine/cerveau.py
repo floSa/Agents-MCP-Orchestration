@@ -240,7 +240,8 @@ _REGLES = {
         " (appeler_assembleur).\n"
         "5. Si l'Assembleur a renvoyé le statut 'livré', enregistre la livraison"
         " (suivi_commande).\n"
-        "6. Quand toutes les machines sont livrées, appelle livrer_commande, puis termine."
+        "6. Quand machine_courante vaut null : livrer_commande si 'livrer_commande_fait' est"
+        " faux, sinon termine."
     ),
     "assembleur": (
         "Déroulé attendu :\n"
@@ -380,6 +381,7 @@ class CerveauLLM:
             "dernier_retour_assembleur": dernier_retour,
             "fabricant_deja_appele_pour_courante": fabricant_appele,
             "lire_commande_fait": _fait(historique, "lire_commande"),
+            "livrer_commande_fait": _fait(historique, "livrer_commande"),
         }
 
     def _ctx_assembleur(self, objectif, historique) -> dict:

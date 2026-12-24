@@ -97,6 +97,15 @@ def test_bon_choix_accepte_sans_correction(service):
     assert appels[0]["model"] == "chat"
 
 
+def test_le_chef_sait_si_la_commande_est_deja_close(service):
+    """Sans cette information, rien ne distingue « clôturer » de « terminer » pour le modèle."""
+    url, appels = service(lambda n: (200, "bla"))
+    produire(url)
+    situations = [a["messages"][1]["content"] for a in appels if "livrer_commande_fait" in a["messages"][1]["content"]]
+    assert '"livrer_commande_fait": false' in situations[0]
+    assert '"livrer_commande_fait": true' in situations[-1]
+
+
 def test_panne_passagere_ne_perd_pas_la_production(service):
     """Une erreur 500 sur deux : jamais 3 de suite, la production va au bout."""
     url, _ = service(lambda n: (500 if n % 2 else 200, "bla"))
