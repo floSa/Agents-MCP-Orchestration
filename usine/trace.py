@@ -30,6 +30,12 @@ class Trace:
 
     journal: list[dict] = field(default_factory=list)
     on_event: Optional[Callable[[dict], None]] = None
+    # Appelé avant une attente (réponse du modèle) : l'affichage rattrape alors son retard.
+    on_attente: Optional[Callable[[], None]] = None
+
+    def attendre(self) -> None:
+        if self.on_attente is not None:
+            self.on_attente()
 
     def log(self, profondeur: int, agent: str, type_: str, nom: str = "", detail=None) -> dict:
         """Ajoute un événement au journal, notifie l'observateur éventuel, et le renvoie."""

@@ -1,8 +1,16 @@
 """Interface Streamlit, jouée sans navigateur (`AppTest`)."""
+import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from streamlit.components import v1 as components
+from streamlit.delta_generator import DeltaGenerator
 from streamlit.testing.v1 import AppTest
+
+from usine.cerveau import CerveauLLM
+from usine.config import Config
+from usine.trace import Trace
 
 APPLICATION = str(Path(__file__).resolve().parent.parent / "usine" / "streamlit_app.py")
 MODES = ["Graphe animé", "Diagramme de séquence", "Cartes narratives", "Journal narratif",
@@ -38,6 +46,23 @@ def test_le_deroule_reste_apres_un_changement_de_mode(page):
     assert page.metric[0].value == str(len(page.dataframe[0].value))
 
 
+def test_affichage_a_jour_avant_d_attendre_le_modele():
+    """Sinon, les dernières actions ne s'affichent qu'après la réponse du modèle."""
+    faits = []
+    trace = Trace(on_attente=lambda: faits.append("affichage"))
+    agent = SimpleNamespace(nom="Fournisseur", role="", catalogue={}, trace=trace,
+                            noms_outils=lambda: ["fournir_pieces"], noms_delegations=lambda: [])
+    cerveau = CerveauLLM(Config(llm_api_key="essai"))
+
+    async def modele(messages):
+        faits.append("attente")
+        return '{"action": "outil", "nom": "fournir_pieces"}'
+
+    cerveau._appeler = modele
+    asyncio.run(cerveau.decider(agent, {"piece": "roue"}, [], None))
+    assert faits == ["affichage", "attente"]
+
+
 def test_message_d_arret_au_dessus_du_deroule(page, monkeypatch):
     """Sous un long déroulé, le message était hors de l'écran : rien ne semblait s'être passé."""
     monkeypatch.setenv("LLM_PROVIDER", "llm")
@@ -49,3 +74,22 @@ def test_message_d_arret_au_dessus_du_deroule(page, monkeypatch):
         assert "injoignable" in page.error[0].value
         assert types.index("error") < types.index("subheader")
         page.radio[0].set_value("Cartes narratives").run()
+
+
+@pytest.mark.parametrize("mode", ["Graphe animé", "Diagramme de séquence", "Journal narratif",
+                                  "Tableau structuré", "Liste indentée (classique)"])
+def test_grande_commande_sans_tout_redessiner_a_chaque_action(page, mode, monkeypatch):
+    """Un dessin par action figeait le navigateur plusieurs minutes sur 24 camions."""
+    dessins = []
+    for nom in ("markdown", "dataframe", "graphviz_chart", "html"):
+        cible = components if nom == "html" else DeltaGenerator
+        original = getattr(cible, nom)
+        monkeypatch.setattr(cible, nom, lambda *a, _o=original, **k: (dessins.append(1), _o(*a, **k))[1])
+    page.run()
+    page.radio[0].set_value(mode)
+    page.text_input[0].set_value("24 camions")
+    dessins.clear()
+    page.button[0].click().run()
+    assert not page.exception
+    assert int(page.metric[0].value) > 1000
+    assert len(dessins) < 200

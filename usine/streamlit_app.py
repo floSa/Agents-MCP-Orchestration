@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import pathlib
 import sys
+import time
 
 # Permet de lancer ce fichier directement avec Streamlit tout en important le package `usine`.
 RACINE = pathlib.Path(__file__).resolve().parent.parent
@@ -38,19 +39,44 @@ from usine.orchestration import lancer_commande  # noqa: E402
 from usine.trace import Trace  # noqa: E402
 
 
-# ======================================================================================
 # Renderers : un par mode d'affichage. Interface commune :
 #   __init__(self)                 -> pose les emplacements d'UI
 #   on_event(self, evenement)      -> appelé à CHAQUE action (mise à jour en direct)
-#   finalize(self, sortie)         -> après la production (facultatif)
+#   dessiner(self)                 -> remet les emplacements à jour
+#   a_jour(self)                   -> rattrape le dessin avant une attente
+#   finalize(self, sortie)         -> après la production
 # ======================================================================================
+# Secondes au moins entre deux dessins. Redessiner tout le déroulé à chaque action fige le
+# navigateur sur une grande commande (24 camions : plus de 1 600 événements).
+PAUSE = 0.5
+
+
 class Renderer:
     # Pas de « ... » comme corps de méthode : Streamlit l'affiche à l'écran (« Ellipsis »).
-    def on_event(self, evenement: dict) -> None:
+    dernier_dessin = 0.0
+    en_retard = False
+
+    def ajouter(self, evenement: dict) -> None:
         pass
 
-    def finalize(self, sortie: dict) -> None:
+    def dessiner(self) -> None:
         pass
+
+    def on_event(self, evenement: dict) -> None:
+        self.ajouter(evenement)
+        self.en_retard = True
+        if time.monotonic() - self.dernier_dessin >= PAUSE:
+            self.a_jour()
+
+    def a_jour(self) -> None:
+        """Dessine ce qui ne l'est pas encore : appelé avant chaque attente du modèle."""
+        if self.en_retard:
+            self.en_retard = False
+            self.dernier_dessin = time.monotonic()
+            self.dessiner()
+
+    def finalize(self, sortie: dict) -> None:
+        self.dessiner()
 
 
 class GrapheAnime(Renderer):
@@ -61,44 +87,45 @@ class GrapheAnime(Renderer):
         with col_g:
             st.subheader("Pipeline")
             self.zone_graphe = st.empty()
-            self.zone_graphe.graphviz_chart(
-                rendu.construire_dot(None, set(), None), width="stretch"
-            )
         with col_l:
             st.subheader("Déroulé — en direct")
             self.zone_log = st.empty()
         self.lignes: list[str] = []
         self.visites: set[str] = set()
+        self.actif = self.arete = None
+        self.dessiner()
 
-    def on_event(self, evenement: dict) -> None:
-        agent = evenement["agent"]
-        self.visites.add(agent)
-        self.zone_graphe.graphviz_chart(
-            rendu.construire_dot(agent, self.visites, rendu.arete_pour(evenement)),
-            width="stretch",
-        )
+    def ajouter(self, evenement: dict) -> None:
+        self.actif = evenement["agent"]
+        self.arete = rendu.arete_pour(evenement)
+        self.visites.add(self.actif)
         phrase = rendu.phrase_evenement(evenement)
         if phrase is not None:
             self.lignes.append(phrase)
+
+    def dessiner(self) -> None:
+        self.zone_graphe.graphviz_chart(
+            rendu.construire_dot(self.actif, self.visites, self.arete), width="stretch"
+        )
+        if self.lignes:
             self.zone_log.markdown("<br>".join(self.lignes), unsafe_allow_html=True)
 
     def finalize(self, sortie: dict) -> None:
         # Plus de nœud « actif » ; le chemin parcouru reste en teinte pâle.
-        self.zone_graphe.graphviz_chart(
-            rendu.construire_dot(None, self.visites, None), width="stretch"
-        )
+        self.actif = self.arete = None
+        self.dessiner()
 
 
 class DiagrammeSequence(Renderer):
-    """Diagramme de séquence Mermaid, re-rendu à chaque événement."""
+    """Diagramme de séquence Mermaid, re-rendu au fil des événements."""
 
     def __init__(self) -> None:
         st.subheader("Diagramme de séquence — en direct")
         self.zone = st.empty()
         self.evenements: list[dict] = []
-        self._afficher()
+        self.dessiner()
 
-    def _afficher(self) -> None:
+    def dessiner(self) -> None:
         # On utilise components.html (iframe) et NON st.html : Mermaid a besoin d'exécuter du
         # JavaScript, ce qui n'est fiable que dans l'iframe « srcdoc » de components.html.
         # (components.html est déprécié mais fonctionnel ; à migrer si une version le retire.)
@@ -109,8 +136,10 @@ class DiagrammeSequence(Renderer):
     def on_event(self, evenement: dict) -> None:
         # objectif/observation/cerveau n'ajoutent rien à une séquence → on évite de re-rendre.
         if evenement["type"] in ("outil", "delegation", "retour", "fin", "garde-fou"):
-            self.evenements.append(evenement)
-            self._afficher()
+            super().on_event(evenement)
+
+    def ajouter(self, evenement: dict) -> None:
+        self.evenements.append(evenement)
 
 
 class CartesNarratives(Renderer):
@@ -127,6 +156,7 @@ class CartesNarratives(Renderer):
             f"{rendu.pastille(rendu.couleur(agent))} **{agent}**", unsafe_allow_html=True
         )
 
+    # Chaque action ajoute un élément, sans rien redessiner : pas besoin de pause.
     def on_event(self, evenement: dict) -> None:
         type_ = evenement["type"]
         if type_ == "cerveau":
@@ -149,11 +179,13 @@ class JournalNarratif(Renderer):
         self.zone = st.empty()
         self.lignes: list[str] = []
 
-    def on_event(self, evenement: dict) -> None:
+    def ajouter(self, evenement: dict) -> None:
         phrase = rendu.phrase_evenement(evenement)
         if phrase is not None:
             self.lignes.append(phrase)
-            self.zone.markdown("<br>".join(self.lignes), unsafe_allow_html=True)
+
+    def dessiner(self) -> None:
+        self.zone.markdown("<br>".join(self.lignes), unsafe_allow_html=True)
 
 
 class TableauStructure(Renderer):
@@ -164,8 +196,10 @@ class TableauStructure(Renderer):
         self.zone = st.empty()
         self.rangees: list[dict] = []
 
-    def on_event(self, evenement: dict) -> None:
+    def ajouter(self, evenement: dict) -> None:
         self.rangees.append(rendu.rangee_tableau(evenement))
+
+    def dessiner(self) -> None:
         self.zone.dataframe(self.rangees, width="stretch", hide_index=True)
 
 
@@ -177,8 +211,10 @@ class ListeIndentee(Renderer):
         self.zone = st.empty()
         self.lignes: list[str] = []
 
-    def on_event(self, evenement: dict) -> None:
+    def ajouter(self, evenement: dict) -> None:
         self.lignes.append(rendu.ligne_evenement(evenement))
+
+    def dessiner(self) -> None:
         self.zone.markdown("<br>".join(self.lignes), unsafe_allow_html=True)
 
 
@@ -229,7 +265,7 @@ statut = st.empty()
 
 if lancer:
     renderer = MODES[mode]()
-    trace = Trace(on_event=renderer.on_event)
+    trace = Trace(on_event=renderer.on_event, on_attente=renderer.a_jour)
     # Gardée dès maintenant : tout clic relance ce script, et le déroulé doit rester lisible.
     production = st.session_state["production"] = {
         "journal": trace.journal, "etat": None,
@@ -250,6 +286,7 @@ else:
     st.stop()
 
 if production["erreur"]:
+    renderer.a_jour()   # les dernières actions avant l'arrêt
     statut.error(production["erreur"])
     st.stop()
 renderer.finalize(production)

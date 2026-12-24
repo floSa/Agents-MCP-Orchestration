@@ -442,6 +442,7 @@ class CerveauLLM:
         noms_valides = agent.noms_outils() + agent.noms_delegations()
         raison = "réponse illisible"
         for tentative in range(1 + self.max_relances):
+            agent.trace.attendre()
             try:
                 brut = await self._appeler(messages)
             except _PannePassagere as panne:
