@@ -135,7 +135,7 @@ Pour chaque machine de la commande :
 
 ## 6. Technique
 
-- Python 3.12 ou plus.
+- Python 3.12 à 3.14.
 - LLM : modele `chat` du service LLM central (API compatible OpenAI, `/v1/chat/completions`). Un mode `fake` (cerveau deterministe) permet
   de tout faire tourner sans LLM, pour tester l'arbre d'agents.
 - MCP : FastMCP — un serveur par agent, appele via un client en memoire (pas de sous-process).

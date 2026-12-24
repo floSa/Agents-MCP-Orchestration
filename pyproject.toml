@@ -3,7 +3,7 @@ name = "mcp-orchestration"
 version = "0.1.0"
 description = "Tutoriel d'orchestration multi-agents + MCP : une usine qui fabrique des machines."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.15"  # 3.15 : des dépendances du verrou n'y ont pas de paquet prêt
 dependencies = [
     # Le code utilise le décorateur nu `@mcp.tool` et lit `CallToolResult.data` :
     # c'est l'API 3.x, pas celle de la 2.0 que le plancher laissait passer.
