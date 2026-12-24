@@ -503,7 +503,8 @@ class CerveauLLM:
                 "model": self.config.llm_model,
                 "messages": messages,
                 "temperature": 0,
-                "max_tokens": 512,
+                # La réflexion compte dans ce plafond : à 512, elle le remplit et la réponse est vide.
+                "max_tokens": 2048 if self.config.llm_thinking else 512,
                 "response_format": {"type": "json_object"},
                 # Qwen3.5 réfléchit par défaut : inutile (et lent) pour choisir une action.
                 "chat_template_kwargs": {"enable_thinking": self.config.llm_thinking},

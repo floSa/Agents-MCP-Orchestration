@@ -97,6 +97,14 @@ def test_bon_choix_accepte_sans_correction(service):
     assert appels[0]["model"] == "chat"
 
 
+def test_la_reflexion_a_la_place_de_finir(service, monkeypatch):
+    url, appels = service(lambda n: (200, "bla"))
+    produire(url)
+    monkeypatch.setenv("LLM_THINKING", "1")
+    produire(url)
+    assert (appels[0]["max_tokens"], appels[-1]["max_tokens"]) == (512, 2048)
+
+
 def test_le_chef_sait_si_la_commande_est_deja_close(service):
     """Sans cette information, rien ne distingue « clôturer » de « terminer » pour le modèle."""
     url, appels = service(lambda n: (200, "bla"))
