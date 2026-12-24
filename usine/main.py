@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import sys
 
+from usine.agent import OutilEnErreur
 from usine.cerveau import ServiceLLMIndisponible
 from usine.config import Config
 from usine.orchestration import lancer_commande
@@ -40,7 +41,7 @@ def main() -> None:
 
     try:
         sortie = asyncio.run(lancer_commande(commande, config, Trace(on_event=afficher_evenement)))
-    except (ValueError, ServiceLLMIndisponible) as erreur:
+    except (ValueError, ServiceLLMIndisponible, OutilEnErreur) as erreur:
         sys.exit(f"Production arrêtée. {erreur}")
 
     print("\nStock final :", sortie["etat"]["stock"])

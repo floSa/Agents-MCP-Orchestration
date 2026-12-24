@@ -12,8 +12,14 @@ from __future__ import annotations
 
 import json
 
+from fastmcp.exceptions import ToolError
+
 # Garde-fou : nombre maximum d'itérations d'un agent (évite toute boucle infinie).
 MAX_ITERATIONS = 100
+
+
+class OutilEnErreur(RuntimeError):
+    """Un outil a échoué : la production s'arrête, on ne fait pas comme s'il avait réussi."""
 
 
 class Agent:
@@ -71,7 +77,10 @@ class Agent:
         if client is None:
             raise KeyError(f"{self.nom} : outil inconnu « {nom} »")
         self.trace.log(profondeur, self.nom, "outil", nom, {"args": args})
-        reponse = await client.call_tool(nom, args)
+        try:
+            reponse = await client.call_tool(nom, args)
+        except ToolError as erreur:
+            raise OutilEnErreur(f"{self.nom} : l'outil « {nom} » a échoué ({erreur}).") from erreur
         valeur = _valeur_resultat(reponse)
         self.trace.log(profondeur, self.nom, "observation", nom, {"resultat": valeur})
         return valeur

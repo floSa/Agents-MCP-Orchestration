@@ -69,7 +69,7 @@ CATALOGUE = {
 async def lancer_commande(commande_texte: str, config, trace: Trace | None = None) -> dict:
     """Lance la production pour une commande texte et renvoie résultat + trace + état final.
 
-    Lève `ValueError` (commande ou configuration invalide) ou `ServiceLLMIndisponible`.
+    Lève `ValueError` (commande ou configuration invalide), `ServiceLLMIndisponible` ou `OutilEnErreur`.
     """
     analyser_commande(commande_texte)  # refuse une commande invalide avant de lancer les agents
     etat = Etat.depuis_config(config)

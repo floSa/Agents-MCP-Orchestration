@@ -4,6 +4,8 @@ import tracemalloc
 
 import pytest
 
+from usine import main as module_main
+from usine.agent import OutilEnErreur
 from usine.cerveau import construire_cerveau
 from usine.config import MAX_MACHINES, RECETTES, Config, analyser_commande
 from usine.etat import Etat
@@ -70,6 +72,19 @@ def test_assemblage_refuse_sans_rien_retirer():
     with pytest.raises(ValueError, match="Stock insuffisant"):
         etat.consommer(RECETTES["moto"])
     assert etat.stock == {"roue": 4, "batterie": 0, "chassis": 1}
+
+
+def test_outil_en_erreur_arrete_avec_un_message(monkeypatch):
+    def en_panne(self, recette):
+        raise RuntimeError("machine-outil bloquée")
+    monkeypatch.setattr(Etat, "consommer", en_panne)
+    with pytest.raises(OutilEnErreur, match="Assembleur.*assembler_vehicule.*bloquée"):
+        asyncio.run(lancer_commande("1 moto", config()))
+
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    monkeypatch.setattr("sys.argv", ["usine", "1 moto"])
+    with pytest.raises(SystemExit, match="Production arrêtée.*assembler_vehicule"):
+        module_main.main()
 
 
 def test_cerveau_inconnu_refuse():
