@@ -27,6 +27,10 @@ RECETTES: dict[str, dict[str, int]] = {
     "camion":  {"roue": 4, "batterie": 8, "chassis": 4},
 }
 
+# Taille maximale d'une commande. Une machine demande au Chef jusqu'à 4 tours de boucle, plus 3
+# pour lire, clôturer et terminer : 24 machines tiennent toujours dans les 100 tours d'un agent.
+MAX_MACHINES = 24
+
 # Pour comprendre "2 motos" → type "moto".
 _SINGULIER = {
     "motos": "moto", "moto": "moto",
@@ -43,8 +47,8 @@ class Config:
     provider: str = field(default_factory=lambda: _parser_provider(os.getenv("LLM_PROVIDER", "fake")))
     # API compatible OpenAI du service central : depuis l'hôte http://127.0.0.1:8080/v1,
     # depuis un conteneur du réseau llm-net http://llm-central:8080/v1.
-    llm_base_url: str = field(default_factory=lambda: os.getenv("LLM_BASE_URL", "http://127.0.0.1:8080/v1"))
-    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "chat"))
+    llm_base_url: str = field(default_factory=lambda: os.getenv("LLM_BASE_URL") or "http://127.0.0.1:8080/v1")
+    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL") or "chat")
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""))
     # Réflexion (Qwen3.5) : coupée par défaut, le cerveau ne fait que choisir une action.
     llm_thinking: bool = field(default_factory=lambda: os.getenv("LLM_THINKING", "").strip().lower() in {"1", "true", "oui", "yes"})
@@ -88,28 +92,35 @@ def analyser_commande(texte: str) -> list[dict]:
         {"id": "voiture#1", "vehicule": "voiture"},
         {"id": "voiture#2", "vehicule": "voiture"},
     ]
+
+    Lève `ValueError` si un morceau n'est pas compris, si la commande est vide ou trop grande :
+    sinon l'usine annoncerait « commande livrée » sans avoir tout produit.
     """
     machines: list[dict] = []
     compteurs: dict[str, int] = {}
 
     # On découpe sur les séparateurs courants : + , et "et".
     for morceau in re.split(r"[+,]|\bet\b", texte.lower()):
-        morceau = morceau.strip()
+        morceau = morceau.strip(" \t\n.")
         if not morceau:
             continue
         # "2 motos" → quantité 2, mot "motos"
-        correspondance = re.match(r"(\d+)?\s*([a-zàâäéèêëïîôöùûüç]+)", morceau)
-        if not correspondance:
-            continue
-        quantite = int(correspondance.group(1) or "1")
-        mot = correspondance.group(2)
-        type_machine = _SINGULIER.get(mot)
+        correspondance = re.fullmatch(r"(\d+)?\s*([a-z]+)", morceau)
+        type_machine = _SINGULIER.get(correspondance.group(2)) if correspondance else None
         if type_machine is None:
-            continue  # mot inconnu, on ignore
+            raise ValueError(
+                f"Commande non comprise : « {morceau} ». Machines possibles : {', '.join(RECETTES)}. "
+                "Exemple : 2 motos + 1 voiture."
+            )
+        quantite = int(correspondance.group(1) or "1")
+        if len(machines) + quantite > MAX_MACHINES:
+            raise ValueError(f"Commande trop grande : {MAX_MACHINES} machines au maximum.")
         for _ in range(quantite):
             compteurs[type_machine] = compteurs.get(type_machine, 0) + 1
             machines.append({
                 "id": f"{type_machine}#{compteurs[type_machine]}",
                 "vehicule": type_machine,
             })
+    if not machines:
+        raise ValueError("Commande vide. Exemple : 2 motos + 1 voiture.")
     return machines

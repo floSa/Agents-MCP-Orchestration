@@ -35,9 +35,14 @@ class Etat:
         return self.stock[piece]
 
     def consommer(self, recette: dict[str, int]) -> dict[str, int]:
-        """Retire du stock les pièces d'une recette (utilisé à l'assemblage)."""
+        """Retire du stock les pièces d'une recette (utilisé à l'assemblage).
+
+        Refuse, sans rien retirer, si une pièce manque : le stock ne devient jamais négatif.
+        """
+        if any(self.stock.get(piece, 0) < quantite for piece, quantite in recette.items()):
+            raise ValueError(f"Stock insuffisant : besoin {recette}, stock {self.stock}")
         for piece, quantite in recette.items():
-            self.stock[piece] = self.stock.get(piece, 0) - quantite
+            self.stock[piece] -= quantite
         return dict(self.stock)
 
     # --- suivi ---------------------------------------------------------------
