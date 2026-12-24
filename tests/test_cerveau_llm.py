@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from usine import cerveau as module_cerveau
-from usine.cerveau import Action, ServiceLLMIndisponible, _accord, _extraire_json
+from usine.cerveau import Action, CerveauLLM, ServiceLLMIndisponible, _accord, _extraire_json
 from usine.config import Config
 from usine.orchestration import lancer_commande
 from usine.trace import Trace
@@ -104,6 +104,19 @@ def test_le_chef_sait_si_la_commande_est_deja_close(service):
     situations = [a["messages"][1]["content"] for a in appels if "livrer_commande_fait" in a["messages"][1]["content"]]
     assert '"livrer_commande_fait": false' in situations[0]
     assert '"livrer_commande_fait": true' in situations[-1]
+
+
+def test_le_fabricant_ne_voit_que_la_piece_courante():
+    historique = [
+        {"nom": "rechercher_fournisseur", "args": {"piece": "roue"}, "resultat": "ok"},
+        {"nom": "appeler_fournisseur", "args": {"piece": "roue"}, "resultat": {"quantite": 2}},
+    ]
+    contexte = CerveauLLM._ctx_fabricant(None, {"manquants": {"roue": 5, "chassis": 1}}, historique)
+    assert contexte == {"piece_courante": "roue", "besoin": 5, "fournisseur_trouve": True,
+                        "cumule_recu": 2, "reste_a_recevoir": 3, "pieces_suivantes": ["chassis"]}
+    historique += [{"nom": "ajouter_au_stock", "args": {"piece": p}, "resultat": {}} for p in ("roue", "chassis")]
+    assert CerveauLLM._ctx_fabricant(None, {"manquants": {"roue": 5, "chassis": 1}}, historique) == {
+        "piece_courante": None}
 
 
 def test_panne_passagere_ne_perd_pas_la_production(service):

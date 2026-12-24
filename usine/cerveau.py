@@ -254,10 +254,11 @@ _REGLES = {
         "('manque' = null signifie : pas encore calculé, continue les lectures.)"
     ),
     "fabricant": (
-        "Déroulé attendu, pièce par pièce (voir 'progression'), pour 'piece_courante' :\n"
-        "1. rechercher_fournisseur si 'recherche' est faux.\n"
-        "2. appeler_fournisseur tant que 'cumule_recu' < 'besoin'.\n"
-        "3. Quand 'cumule_recu' >= 'besoin', ajouter_au_stock pour verser la pièce.\n"
+        "Déroulé attendu, pièce par pièce, pour 'piece_courante' :\n"
+        "1. Si 'fournisseur_trouve' est faux : rechercher_fournisseur.\n"
+        "2. Si 'fournisseur_trouve' est vrai et 'reste_a_recevoir' > 0 : appeler_fournisseur"
+        " (autant de fois qu'il le faut).\n"
+        "3. Si 'fournisseur_trouve' est vrai et 'reste_a_recevoir' = 0 : ajouter_au_stock.\n"
         "4. Quand toutes les pièces sont versées (piece_courante = null), termine."
     ),
     "fournisseur": (
@@ -404,18 +405,22 @@ class CerveauLLM:
         }
 
     def _ctx_fabricant(self, objectif, historique) -> dict:
-        manquants = objectif["manquants"]
-        progression = {}
-        for piece, besoin in manquants.items():
-            livraisons = _filtrer(historique, "appeler_fournisseur", piece=piece)
-            progression[piece] = {
-                "besoin": besoin,
-                "recherche": bool(_filtrer(historique, "rechercher_fournisseur", piece=piece)),
-                "cumule_recu": sum((h["resultat"] or {}).get("quantite", 0) for h in livraisons),
-                "verse_au_stock": bool(_filtrer(historique, "ajouter_au_stock", piece=piece)),
-            }
-        courante = next((p for p in manquants if not progression[p]["verse_au_stock"]), None)
-        return {"manquants": manquants, "progression": progression, "piece_courante": courante}
+        """Seulement la pièce courante : l'état des autres pièces embrouille le modèle."""
+        restantes = [p for p in objectif["manquants"] if not _filtrer(historique, "ajouter_au_stock", piece=p)]
+        if not restantes:
+            return {"piece_courante": None}
+        piece = restantes[0]
+        besoin = objectif["manquants"][piece]
+        livraisons = _filtrer(historique, "appeler_fournisseur", piece=piece)
+        recu = sum((h["resultat"] or {}).get("quantite", 0) for h in livraisons)
+        return {
+            "piece_courante": piece,
+            "besoin": besoin,
+            "fournisseur_trouve": bool(_filtrer(historique, "rechercher_fournisseur", piece=piece)),
+            "cumule_recu": recu,
+            "reste_a_recevoir": max(0, besoin - recu),
+            "pieces_suivantes": restantes[1:],
+        }
 
     def _ctx_fournisseur(self, objectif, historique) -> dict:
         return {
