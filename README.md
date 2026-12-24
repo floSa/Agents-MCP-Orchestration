@@ -89,10 +89,15 @@ Essai reel du 14/11/2026, cle propre `agents-mcp-orchestration`, `LLM_PROVIDER=l
 `uv run python -m usine.main "2 motos + 2 voitures"` -> statut `commande_livrée`, 4 machines
 livrees ; 119 requetes et 81 663 jetons comptes sur la cle.
 
+Essai du 24/12/2026, meme modele (Qwen3.5-4B) : 5 commandes, 21 machines, toutes livrees avec un stock
+juste. Le modele choisit seul la bonne action 482 fois sur 489 ; le reste est rattrape par les
+garde-fous. Compter environ 0,4 s par decision, soit 10 s pour une voiture et 30 s pour
+`2 motos + 2 voitures`.
+
 Adresse depuis l'hote : `http://127.0.0.1:8080/v1` (`LLM_BASE_URL`). Le service doit etre demarre
 (`curl -H "Authorization: Bearer <cle>" http://127.0.0.1:8080/v1/models` doit lister `chat`).
 La cle reste dans le `.env` local, jamais dans git. La reflexion du modele est coupee par requete
-(`LLM_THINKING=1` pour l'activer). Contexte : 16 384 jetons par requete.
+(`LLM_THINKING=1` pour l'activer : tres lent, de 5 a 50 s par decision). Contexte : 16 384 jetons par requete.
 
 ---
 
@@ -122,7 +127,7 @@ docker compose up --build
 En mode `llm`, le deroule reste celui des regles : une reponse invalide du modele est relancee deux
 fois, puis corrigee (evenement `garde-fou` du journal). Une panne passagere du service est absorbee
 de la meme facon. Service injoignable, cle refusee ou 3 pannes de suite : la production s'arrete avec
-un message clair.
+un message clair. Meme arret si un outil echoue. Service fige : jusqu'a 3 minutes avant l'arret.
 
 Tests (sans modele ni reseau exterieur) : `uv run pytest`.
 
