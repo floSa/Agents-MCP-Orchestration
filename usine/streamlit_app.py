@@ -43,11 +43,15 @@ from usine.trace import Trace  # noqa: E402
 #   on_event(self, evenement)      -> appelé à CHAQUE action (mise à jour en direct)
 #   dessiner(self)                 -> remet les emplacements à jour
 #   a_jour(self)                   -> rattrape le dessin avant une attente
+#   tout_dessiner(self)            -> dessin complet, production finie ou arrêtée
 #   finalize(self, sortie)         -> après la production
 # ======================================================================================
 # Secondes au moins entre deux dessins. Redessiner tout le déroulé à chaque action fige le
 # navigateur sur une grande commande (24 camions : plus de 1 600 événements).
 PAUSE = 0.5
+# Messages du diagramme de séquence montrés pendant la production. Chaque dessin recharge
+# l'iframe : au-delà de quelques centaines de messages, elle restait blanche.
+MESSAGES_EN_DIRECT = 40
 
 
 class Renderer:
@@ -74,8 +78,11 @@ class Renderer:
             self.dernier_dessin = time.monotonic()
             self.dessiner()
 
-    def finalize(self, sortie: dict) -> None:
+    def tout_dessiner(self) -> None:
         self.dessiner()
+
+    def finalize(self, sortie: dict) -> None:
+        self.tout_dessiner()
 
 
 class GrapheAnime(Renderer):
@@ -124,9 +131,9 @@ class DiagrammeSequence(Renderer):
         self.evenements: list[dict] = []
         self.dessiner()
 
-    def dessiner(self) -> None:
+    def dessiner(self, derniers: int | None = MESSAGES_EN_DIRECT) -> None:
         # Une iframe et NON st.html : Mermaid a besoin d'exécuter du JavaScript.
-        source = rendu.mermaid_sequence(self.evenements)
+        source = rendu.mermaid_sequence(self.evenements, derniers=derniers)
         self.zone.iframe(rendu.bloc_mermaid_html(source), height=540)
 
     def on_event(self, evenement: dict) -> None:
@@ -136,6 +143,9 @@ class DiagrammeSequence(Renderer):
 
     def ajouter(self, evenement: dict) -> None:
         self.evenements.append(evenement)
+
+    def tout_dessiner(self) -> None:
+        self.dessiner(derniers=None)
 
 
 class CartesNarratives(Renderer):
@@ -282,7 +292,7 @@ else:
     st.stop()
 
 if production["erreur"]:
-    renderer.a_jour()   # les dernières actions avant l'arrêt
+    renderer.tout_dessiner()   # les dernières actions avant l'arrêt
     statut.error(production["erreur"])
     st.stop()
 renderer.finalize(production)

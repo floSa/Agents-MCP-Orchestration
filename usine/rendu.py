@@ -216,12 +216,12 @@ def _echappe_mermaid(texte: str) -> str:
     )
 
 
-def mermaid_sequence(evenements, bas_vers_haut: bool = True) -> str:
+def mermaid_sequence(evenements, bas_vers_haut: bool = True, derniers: int | None = None) -> str:
     """Construit un `sequenceDiagram` Mermaid à partir des événements accumulés.
 
     Mermaid dessine toujours le temps de haut en bas. Pour un déroulé LU DE BAS EN HAUT
     (1re action en bas, dernière en haut), on empile les messages dans l'ordre INVERSE :
-    c'est `bas_vers_haut=True` (défaut).
+    c'est `bas_vers_haut=True` (défaut). `derniers` ne garde que les N messages les plus récents.
     """
     entete = ["sequenceDiagram"]
     for ag in ORDRE_SEQ:
@@ -249,15 +249,17 @@ def mermaid_sequence(evenements, bas_vers_haut: bool = True) -> str:
             messages.append(f"  Note over {agent}: ⚠ correction {_echappe_mermaid(nom)}")
         # objectif / observation / cerveau : volontairement omis (bruit dans une séquence)
 
-    taille = len("\n".join(entete + messages))
-    masques = 0
+    masques = max(0, len(messages) - derniers) if derniers else 0
+    raison = "pendant la production"
+    taille = len("\n".join(entete + messages[masques:]))
     while taille > TAILLE_MAX_SEQ:
         taille -= len(messages[masques]) + 1
         masques += 1
+        raison = "(diagramme trop grand), voir le Journal narratif"
     if masques:   # la note prend la place de ce qu'elle remplace (marge sous les 50 000)
         messages[:masques] = [
-            f"  Note over {ALIAS_SEQ[ORDRE_SEQ[0]]},{ALIAS_SEQ[ORDRE_SEQ[-1]]}: "
-            f"{masques} messages plus anciens masqués (diagramme trop grand), voir le Journal narratif"
+            (f"  Note over {ALIAS_SEQ[ORDRE_SEQ[0]]},{ALIAS_SEQ[ORDRE_SEQ[-1]]}: "
+             f"{masques} messages plus anciens masqués {raison}")
         ]
 
     if bas_vers_haut:

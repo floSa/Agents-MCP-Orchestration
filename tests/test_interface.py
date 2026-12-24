@@ -45,6 +45,33 @@ def test_diagramme_sans_le_composant_retire_par_streamlit(page, monkeypatch):
     assert produire(page, "Diagramme de séquence").get("iframe")
 
 
+def test_diagramme_leger_en_direct_et_complet_a_la_fin(page, monkeypatch):
+    """Tout redessiner avant chaque décision laissait l'iframe blanche sur une grande commande."""
+    sources = []
+    original = DeltaGenerator.iframe
+    monkeypatch.setattr(DeltaGenerator, "iframe",
+                        lambda zone, source, **k: (sources.append(source), original(zone, source, **k))[1])
+
+    async def modele(cerveau, messages):
+        return "{}"   # toujours corrigé : un dessin avant chaque appel du modèle
+
+    monkeypatch.setattr(CerveauLLM, "_appeler", modele)
+    monkeypatch.setenv("LLM_PROVIDER", "llm")
+    page.run()
+    page.radio[0].set_value("Diagramme de séquence")
+    page.text_input[0].set_value("4 camions")
+    page.button[0].click().run()
+    assert not page.exception
+
+    def messages(source):
+        return source.count("->>") + source.count("Note over")
+
+    *en_direct, a_la_fin = sources
+    assert len(en_direct) > 50
+    assert max(map(messages, en_direct)) <= 41   # 40 messages et la note
+    assert messages(a_la_fin) > 200 and "masqués" not in a_la_fin
+
+
 def test_le_deroule_reste_apres_un_changement_de_mode(page):
     produire(page, "Graphe animé")
     page.radio[0].set_value("Tableau structuré").run()

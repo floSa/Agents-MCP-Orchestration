@@ -68,6 +68,8 @@ uv run streamlit run usine/streamlit_app.py
 
 Le deroule se suit en direct et reste a l'ecran apres la production : changer de mode d'affichage
 le rejoue autrement, sans relancer.
+Pendant la production, le diagramme de sequence ne montre que les 40 derniers messages ; il
+s'affiche en entier a la fin (les plus anciens masques s'il depasse la limite de Mermaid).
 
 Par defaut, `LLM_PROVIDER=fake` : tout tourne sans modele, de facon deterministe — pratique pour
 explorer l'architecture. Une commande accepte 24 machines au plus (motos, voitures, camions) ;
