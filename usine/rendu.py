@@ -10,6 +10,8 @@ Un « événement » est le dict produit par `Trace.log` :
 """
 from __future__ import annotations
 
+from html import escape
+
 # --------------------------------------------------------------------------------------
 # Couleurs & petits helpers HTML
 # --------------------------------------------------------------------------------------
@@ -100,7 +102,7 @@ def ligne_evenement(evenement: dict) -> str:
     libelle = LIBELLE_TYPE.get(evenement["type"], evenement["type"])
     nom = f" `{evenement['nom']}`" if evenement["nom"] else ""
     detail = evenement["detail"]
-    texte_detail = "" if detail is None else f" — {str(detail)[:160]}"
+    texte_detail = "" if detail is None else f" — {escape(str(detail)[:160], quote=False)}"
     return f"{marge}{badge(evenement['agent'])} · {libelle}{nom}{texte_detail}"
 
 
@@ -121,7 +123,7 @@ def phrase_evenement(evenement: dict) -> str | None:
     if type_ == "outil":
         return f"{badge(agent)} {verbe_outil(nom)}"
     if type_ == "observation":
-        texte = "" if detail is None else str(detail)[:120]
+        texte = "" if detail is None else escape(str(detail)[:120], quote=False)
         return f'<span style="color:#8a8a8a">&nbsp;&nbsp;&nbsp;&nbsp;↳ {texte}</span>'
     if type_ == "delegation":
         callee = CALLEE_DELEGATION.get(nom, nom)
