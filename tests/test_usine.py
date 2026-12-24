@@ -10,7 +10,7 @@ from usine.cerveau import construire_cerveau
 from usine.config import MAX_MACHINES, RECETTES, Config, analyser_commande
 from usine.etat import Etat
 from usine.orchestration import lancer_commande
-from usine.rendu import ligne_evenement
+from usine.rendu import ligne_evenement, mermaid_sequence
 
 
 def config(**valeurs) -> Config:
@@ -96,3 +96,16 @@ def test_la_sortie_du_modele_ne_peut_pas_injecter_de_html():
     ligne = ligne_evenement({"profondeur": 0, "agent": "Chef d'usine", "type": "cerveau",
                              "nom": "", "detail": {"brut": "<img src=x>"}})
     assert "<img" not in ligne
+
+
+def test_diagramme_trop_grand_raccourci_au_lieu_de_disparaitre():
+    """Au-delà de 50 000 caractères, Mermaid remplace tout le diagramme par un message d'erreur."""
+    ancien = {"agent": "Fabricant", "type": "garde-fou", "nom": "appeler_fournisseur"}
+    recent = {"agent": "Chef d'usine", "type": "outil", "nom": "livrer_commande"}
+    source = mermaid_sequence([ancien] * 2000 + [recent])
+    assert len(source) < 50_000
+    lignes = source.splitlines()
+    assert "clôture la commande" in lignes[5]     # le plus récent, en haut, reste
+    masques = 2001 - source.count("appeler_fournisseur") - 1
+    assert f"{masques} messages plus anciens masqués" in lignes[-1]   # la note, en bas
+    assert "masqués" not in mermaid_sequence([ancien, recent])

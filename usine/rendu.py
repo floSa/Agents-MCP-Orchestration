@@ -198,6 +198,9 @@ ALIAS_SEQ = {
 # Ordre des colonnes (gauche → droite) du diagramme de séquence. Volontairement différent
 # de AGENTS_GRAPHE : ici l'Assembleur est à gauche du Chef d'usine, plus lisible à l'usage.
 ORDRE_SEQ = ["Assembleur", "Chef d'usine", "Fabricant", "Fournisseur"]
+# Au-delà de 50 000 caractères, Mermaid ne dessine plus rien (« Maximum text size in diagram
+# exceeded »). On reste dessous en masquant les messages les plus anciens.
+TAILLE_MAX_SEQ = 49_000
 
 
 def _echappe_mermaid(texte: str) -> str:
@@ -245,6 +248,17 @@ def mermaid_sequence(evenements, bas_vers_haut: bool = True) -> str:
         elif type_ == "garde-fou":
             messages.append(f"  Note over {agent}: ⚠ correction {_echappe_mermaid(nom)}")
         # objectif / observation / cerveau : volontairement omis (bruit dans une séquence)
+
+    taille = len("\n".join(entete + messages))
+    masques = 0
+    while taille > TAILLE_MAX_SEQ:
+        taille -= len(messages[masques]) + 1
+        masques += 1
+    if masques:   # la note prend la place de ce qu'elle remplace (marge sous les 50 000)
+        messages[:masques] = [
+            f"  Note over {ALIAS_SEQ[ORDRE_SEQ[0]]},{ALIAS_SEQ[ORDRE_SEQ[-1]]}: "
+            f"{masques} messages plus anciens masqués (diagramme trop grand), voir le Journal narratif"
+        ]
 
     if bas_vers_haut:
         messages.reverse()
