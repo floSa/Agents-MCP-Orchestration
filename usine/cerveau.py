@@ -300,7 +300,8 @@ class CerveauLLM:
 
     def __init__(self, config):
         self.config = config
-        self.client = httpx.AsyncClient(timeout=60.0)
+        # La réflexion dure : à 60 s, un « 1 moto + 1 voiture » s'arrêtait sur 3 délais dépassés.
+        self.client = httpx.AsyncClient(timeout=180.0 if config.llm_thinking else 60.0)
         self.oracle = CerveauFake()      # référence : valide et corrige les choix du modèle
         self.max_relances = 2            # relances guidées avant de forcer l'action de référence
         self.max_pannes = 3              # pannes de suite du service avant d'arrêter la production

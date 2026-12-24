@@ -97,6 +97,11 @@ def test_bon_choix_accepte_sans_correction(service):
     assert appels[0]["model"] == "chat"
 
 
+@pytest.mark.parametrize("reflexion, delai", [(False, 60.0), (True, 180.0)])
+def test_la_reflexion_a_le_temps_de_repondre(reflexion, delai):
+    assert CerveauLLM(Config(llm_thinking=reflexion)).client.timeout.read == delai
+
+
 def test_la_reflexion_a_la_place_de_finir(service, monkeypatch):
     url, appels = service(lambda n: (200, "bla"))
     produire(url)
