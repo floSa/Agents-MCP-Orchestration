@@ -90,7 +90,8 @@ Points cles :
 
 - stock : `{roue: n, batterie: n, chassis: n}` — alimente par le Fabricant, consomme par
   l'Assembleur.
-- suivi_commande : pour chaque machine, son etat (a_faire -> manque_pieces -> reappro_ok -> livree).
+- suivi_commande : les machines livrees (identifiant -> « livrée ») ; une machine absente du suivi
+  reste a faire.
 
 ---
 
@@ -98,7 +99,7 @@ Points cles :
 
 Pour chaque machine de la commande :
 
-1. Chef : lire_commande, met a jour suivi_commande, puis appeler_assembleur(machine).
+1. Chef : lire_commande, puis appeler_assembleur(machine) pour la premiere machine non livree.
 2. Assembleur : lire_recette -> interroger_stock -> calcule le deficit `D = besoin - stock` :
    - D nul -> assembler_vehicule (consomme le stock) + livrer_vehicule -> remonte "livre".
    - D > 0 -> remonte au Chef la liste `{piece: D}` (il n'appelle pas le Fabricant).
@@ -110,6 +111,7 @@ Pour chaque machine de la commande :
    - ajouter_au_stock(piece, total),
    - remonte "en stock".
 5. Chef -> rappelle l'Assembleur (retour etape 2) -> cette fois il assemble et livre.
+   Apres chaque livraison, le Chef note la machine « livrée » (suivi_commande).
 6. Quand toutes les machines sont livrees -> livrer_commande.
 
 ### Coherences importantes
@@ -139,7 +141,8 @@ Pour chaque machine de la commande :
 - LLM : modele `chat` du service LLM central (API compatible OpenAI, `/v1/chat/completions`). Un mode `fake` (cerveau deterministe) permet
   de tout faire tourner sans LLM, pour tester l'arbre d'agents.
 - MCP : FastMCP — un serveur par agent, appele via un client en memoire (pas de sous-process).
-- Outils : des stubs (renvoient un jeton), sauf fournir_pieces qui tire un aleatoire 1 a 5.
+- Outils : des stubs (renvoient un texte) pour livrer et chercher un fournisseur ; la commande, le
+  suivi et le stock sont bien tenus ; fournir_pieces tire un nombre aleatoire de 1 a 5.
 - Suivi : chaque action (agent, outil, args, resultat, profondeur) est journalisee -> affichee
   dans Streamlit.
 - Docker : l'app Streamlit via docker compose, reseau externe `llm-net` vers le service central.
