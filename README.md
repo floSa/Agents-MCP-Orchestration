@@ -43,6 +43,7 @@ MCP-Orchestration/
 │   ├── orchestration.py       <- assemble les agents et lance une commande
 │   ├── main.py                <- lancement en ligne de commande
 │   └── streamlit_app.py       <- interface de suivi
+├── tests/                     <- regles de l'usine et garde-fous du cerveau LLM (pytest)
 ├── pyproject.toml             <- dependances (uv)
 ├── Dockerfile
 ├── docker-compose.yml         <- l'app Streamlit (branchee sur le service LLM central)
@@ -66,7 +67,8 @@ uv run streamlit run usine/streamlit_app.py
 ```
 
 Par defaut, `LLM_PROVIDER=fake` : tout tourne sans modele, de facon deterministe — pratique pour
-explorer l'architecture. Pour brancher le cerveau sur le service LLM central
+explorer l'architecture. Une commande accepte 24 machines au plus (motos, voitures, camions) ;
+une commande mal comprise est refusee, avec un message. Pour brancher le cerveau sur le service LLM central
 (repo `LLM-Service`, API compatible OpenAI, modele `chat`) :
 
 ```bash
@@ -102,7 +104,10 @@ docker compose up --build
 
 - `app` : l'interface Streamlit, exposee sur http://localhost:8501. Elle rejoint le reseau externe
   `llm-net` (cree par LLM-Service) et joint le service central sur `http://llm-central:8080/v1`.
-- Prerequis : LLM-Service demarre ; `LLM_API_KEY` renseignee dans le `.env`. Rien a telecharger.
+- Prerequis : le reseau `llm-net` existe (cree par LLM-Service), meme en mode `fake`. En mode `llm` :
+  LLM-Service demarre et `LLM_API_KEY` renseignee dans le `.env`.
+- Image : Python 3.12, dependances exactes de `uv.lock`, utilisateur non root, controle de sante.
+  Port ouvert sur cette machine seulement (l'app n'a pas de mot de passe).
 - L'ancien service `ollama` embarque a ete retire du compose (reste dans l'historique git).
 
 ---
@@ -113,6 +118,13 @@ docker compose up --build
 |---|---|
 | `fake` (defaut) | Cerveau deterministe qui applique les regles. Aucune dependance, reproductible — pratique pour comprendre et tester l'arbre d'agents. |
 | `llm` | Les agents decident via le modele `chat` du service LLM central (`ollama` accepte comme ancien alias). |
+
+En mode `llm`, le deroule reste celui des regles : une reponse invalide du modele est relancee deux
+fois, puis corrigee (evenement `garde-fou` du journal). Une panne passagere du service est absorbee
+de la meme facon. Service injoignable, cle refusee ou 3 pannes de suite : la production s'arrete avec
+un message clair.
+
+Tests (sans modele ni reseau exterieur) : `uv run pytest`.
 
 Les outils sont des stubs (ils renvoient un jeton), sauf `fournir_pieces` qui tire un nombre
 aleatoire entre 1 et 5 — c'est ce qui cree la boucle du Fabricant.

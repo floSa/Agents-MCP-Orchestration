@@ -1,7 +1,7 @@
 """Mise en forme du journal d'agents — logique PURE, sans Streamlit.
 
 Ce module ne fait que transformer des événements de `Trace` en textes/HTML/DOT/Mermaid.
-Il ne dépend PAS de Streamlit, donc il est testable seul (voir tests/test_rendu.py) et
+Il ne dépend PAS de Streamlit, donc il est testable seul (voir tests/test_usine.py) et
 réutilisable par plusieurs modes d'affichage. Le fichier `streamlit_app.py` se contente de
 brancher ces fonctions sur des emplacements d'UI qui se mettent à jour en direct.
 
