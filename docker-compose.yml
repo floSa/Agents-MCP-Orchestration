@@ -8,7 +8,7 @@ services:
   app:
     build: .
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"   # cette machine seulement : l'app n'a pas de mot de passe
     environment:
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       LLM_BASE_URL: http://llm-central:8080/v1
@@ -16,6 +16,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}          # lu dans le .env (non suivi par git)
       LLM_THINKING: ${LLM_THINKING:-}
       STOCK_INITIAL: ${STOCK_INITIAL:-roue:3,batterie:2,chassis:1}
+      SEED: ${SEED:-}
     networks:
       - default
       - llm-net

@@ -1,0 +1,6 @@
+# Tout est exclu, sauf ce que le Dockerfile copie (ni .env, ni Data/, ni .venv).
+*
+!pyproject.toml
+!uv.lock
+!usine
+**/__pycache__
