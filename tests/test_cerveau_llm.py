@@ -127,6 +127,21 @@ def test_le_fabricant_ne_voit_que_la_piece_courante():
         "piece_courante": None}
 
 
+def test_le_chef_voit_le_dernier_retour_de_la_machine_courante(service):
+    """Après le Fabricant, le Chef doit lire « en_stock », pas l'ancien « manquants »."""
+    url, appels = service(lambda n: (200, "bla"))
+    produire(url, "2 motos")
+    statuts = []
+    for appel in appels:
+        situation = appel["messages"][1]["content"]
+        if '"dernier_retour"' in situation:
+            retour = json.loads(situation[situation.index("{"):situation.rindex("}") + 1])["dernier_retour"]
+            statut = retour and retour["statut"]
+            if not statuts or statuts[-1] != statut:
+                statuts.append(statut)
+    assert statuts == [None, "manquants", "en_stock", "livré"] * 2
+
+
 def test_panne_passagere_ne_perd_pas_la_production(service):
     """Une erreur 500 sur deux : jamais 3 de suite, la production va au bout."""
     url, _ = service(lambda n: (500 if n % 2 else 200, "bla"))

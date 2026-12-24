@@ -231,16 +231,14 @@ class CerveauFake:
 _REGLES = {
     "chef": (
         "Déroulé attendu :\n"
-        "1. lire_commande pour obtenir la liste des machines.\n"
-        "Puis, pour la machine courante, regarde 'dernier_retour_assembleur' :\n"
-        "2. null (pas encore essayé) : appeler_assembleur.\n"
-        "3. statut 'livré' : suivi_commande, pour enregistrer la livraison.\n"
-        "4. statut 'manquants' et 'fabricant_deja_appele_pour_courante' faux :"
-        " appeler_fabricant.\n"
-        "5. statut 'manquants' et 'fabricant_deja_appele_pour_courante' vrai :"
-        " appeler_assembleur.\n"
-        "6. Quand machine_courante vaut null : livrer_commande si 'livrer_commande_fait' est"
-        " faux, sinon termine."
+        "- 'lire_commande_fait' est faux : lire_commande.\n"
+        "- Tant que 'machines_restantes' > 0, regarde le statut de 'dernier_retour' pour la machine courante :\n"
+        "  - null (pas commencée) : appeler_assembleur.\n"
+        "  - 'manquants' : appeler_fabricant.\n"
+        "  - 'en_stock' (pièces produites) : appeler_assembleur.\n"
+        "  - 'livré' (machine finie, pas encore enregistrée) : suivi_commande.\n"
+        "- Quand 'machines_restantes' = 0 : livrer_commande si 'livrer_commande_fait' est"
+        " faux, termine s'il est vrai."
     ),
     "assembleur": (
         "Déroulé attendu :\n"
@@ -362,26 +360,25 @@ class CerveauLLM:
         return self._ctx_fournisseur(objectif, historique)
 
     def _ctx_chef(self, objectif, historique, etat) -> dict:
+        """Seulement les faits utiles maintenant : la liste des 24 machines embrouille le modèle."""
         plan = _resultat(historique, "lire_commande") or []
-        machines = [
-            {"id": m["id"], "vehicule": m["vehicule"], "statut": etat.suivi.get(m["id"], "à faire")}
-            for m in plan
-        ]
-        courante = next((m for m in plan if etat.suivi.get(m["id"]) != "livrée"), None)
-        dernier_retour, fabricant_appele = None, False
-        if courante:
-            assemblages = _filtrer(historique, "appeler_assembleur", machine_id=courante["id"])
-            fabricant_appele = bool(_filtrer(historique, "appeler_fabricant", machine_id=courante["id"]))
-            if assemblages:
-                dernier_retour = assemblages[-1]["resultat"]
+        restantes = [m for m in plan if etat.suivi.get(m["id"]) != "livrée"]
+        if not plan:
+            return {"commande": objectif.get("commande"), "lire_commande_fait": False}
+        if not restantes:
+            return {
+                "lire_commande_fait": True,
+                "machines_restantes": 0,
+                "livrer_commande_fait": _fait(historique, "livrer_commande"),
+            }
+        courante = restantes[0]["id"]
+        retours = [h["resultat"] for h in historique
+                   if h["type"] == "deleguer" and h["args"]["machine_id"] == courante]
         return {
-            "commande": objectif.get("commande"),
-            "machines": machines,
-            "machine_courante": courante["id"] if courante else None,
-            "dernier_retour_assembleur": dernier_retour,
-            "fabricant_deja_appele_pour_courante": fabricant_appele,
-            "lire_commande_fait": _fait(historique, "lire_commande"),
-            "livrer_commande_fait": _fait(historique, "livrer_commande"),
+            "lire_commande_fait": True,
+            "machines_restantes": len(restantes),
+            "machine_courante": courante,
+            "dernier_retour": retours[-1] if retours else None,
         }
 
     def _ctx_assembleur(self, objectif, historique) -> dict:
