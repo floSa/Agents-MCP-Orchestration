@@ -18,6 +18,7 @@ from fastmcp import Client
 
 from usine.agent import Agent
 from usine.cerveau import construire_cerveau
+from usine.config import analyser_commande
 from usine.etat import Etat
 from usine.mcp_servers import (
     construire_atelier,
@@ -66,7 +67,11 @@ CATALOGUE = {
 
 
 async def lancer_commande(commande_texte: str, config, trace: Trace | None = None) -> dict:
-    """Lance la production pour une commande texte et renvoie résultat + trace + état final."""
+    """Lance la production pour une commande texte et renvoie résultat + trace + état final.
+
+    Lève `ValueError` (commande ou configuration invalide) ou `ServiceLLMIndisponible`.
+    """
+    analyser_commande(commande_texte)  # refuse une commande invalide avant de lancer les agents
     etat = Etat.depuis_config(config)
     trace = trace or Trace()
     cerveau = construire_cerveau(config)
@@ -81,6 +86,7 @@ async def lancer_commande(commande_texte: str, config, trace: Trace | None = Non
 
     # On ouvre un client FastMCP « en mémoire » par serveur (pas de sous-processus).
     async with AsyncExitStack() as pile:
+        pile.push_async_callback(cerveau.fermer)
         cli = {
             nom: await pile.enter_async_context(Client(serveur))
             for nom, serveur in serveurs.items()

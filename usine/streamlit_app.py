@@ -31,6 +31,7 @@ import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
 from usine import rendu  # noqa: E402
+from usine.cerveau import ServiceLLMIndisponible  # noqa: E402
 from usine.config import RECETTES, Config  # noqa: E402
 from usine.orchestration import lancer_commande  # noqa: E402
 from usine.trace import Trace  # noqa: E402
@@ -222,7 +223,11 @@ if st.button("Lancer la production", type="primary"):
 
     trace = Trace(on_event=renderer.on_event)
     with st.spinner("Production en cours… (l'affichage se met à jour au fur et à mesure)"):
-        sortie = asyncio.run(lancer_commande(commande, config, trace))
+        try:
+            sortie = asyncio.run(lancer_commande(commande, config, trace))
+        except (ValueError, ServiceLLMIndisponible) as erreur:
+            st.error(f"Production arrêtée. {erreur}")
+            st.stop()
     renderer.finalize(sortie)
 
     journal = sortie["trace"].journal

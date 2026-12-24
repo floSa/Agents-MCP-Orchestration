@@ -21,6 +21,12 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
+
+
+class ServiceLLMIndisponible(RuntimeError):
+    """Le service LLM ne répond pas ou refuse les appels : inutile de continuer."""
+
 
 @dataclass
 class Action:
@@ -62,6 +68,9 @@ def _filtrer(historique: list[dict], nom: str, **args_egaux) -> list[dict]:
 # ======================================================================================
 class CerveauFake:
     """Encode la politique de chaque agent. Aucune dépendance, 100 % reproductible."""
+
+    async def fermer(self) -> None:
+        """Rien à libérer (même interface que `CerveauLLM`)."""
 
     async def decider(self, agent, objectif, historique, etat) -> Action:
         nom = agent.nom
@@ -203,7 +212,10 @@ class CerveauFake:
 #   4. validation contre `CerveauFake` (la référence) : si le modèle dérape (nom inconnu,
 #      répétition, mauvais aiguillage, arrêt prématuré), on RELANCE avec un indice, puis on
 #      CORRIGE/FORCE l'action de référence — c'est le « corriger/forcer » attendu ;
-#   5. la sortie BRUTE du modèle et chaque correction sont tracées (journal) pour le débogage.
+#   5. une panne passagère du service (délai dépassé, erreur 5xx, réponse mal formée) force aussi
+#      l'action de référence ; un service absent, un refus (clé, modèle) ou 3 pannes de suite
+#      arrêtent la production avec un message clair ;
+#   6. la sortie BRUTE du modèle et chaque correction sont tracées (journal) pour le débogage.
 #
 # Conséquence : le déroulé reste celui du cerveau fake (donc le MÊME résultat final), mais on
 # voit dans le journal ce que le modèle propose réellement à chaque étape et où il faut le
@@ -276,6 +288,10 @@ _EXEMPLES = {
 }
 
 
+class _PannePassagere(Exception):
+    """Échec d'un appel qui peut réussir au suivant."""
+
+
 class CerveauLLM:
     """Pilote les agents avec le modèle « chat » du service LLM central, encadré par une référence déterministe.
 
@@ -284,11 +300,15 @@ class CerveauLLM:
     """
 
     def __init__(self, config):
-        import httpx  # importé ici pour ne pas l'exiger en mode fake
         self.config = config
-        self.client = httpx.AsyncClient(timeout=120.0)
+        self.client = httpx.AsyncClient(timeout=60.0)
         self.oracle = CerveauFake()      # référence : valide et corrige les choix du modèle
         self.max_relances = 2            # relances guidées avant de forcer l'action de référence
+        self.max_pannes = 3              # pannes de suite du service avant d'arrêter la production
+        self.pannes = 0
+
+    async def fermer(self) -> None:
+        await self.client.aclose()
 
     # --- prompt système, taillé pour l'agent courant -------------------------
     def _cle_agent(self, agent) -> str:
@@ -419,7 +439,11 @@ class CerveauLLM:
         noms_valides = agent.noms_outils() + agent.noms_delegations()
         raison = "réponse illisible"
         for tentative in range(1 + self.max_relances):
-            brut = await self._appeler(messages)
+            try:
+                brut = await self._appeler(messages)
+            except _PannePassagere as panne:
+                raison = str(panne)
+                break  # relancer tout de suite n'aide pas : on force l'action de référence
             # Trace de la sortie BRUTE du modèle (débogage).
             agent.trace.log(profondeur, agent.nom, "cerveau", "",
                             {"tentative": tentative + 1, "brut": brut})
@@ -433,15 +457,42 @@ class CerveauLLM:
                           f"attendu action={action_ref.type!r} nom={action_ref.nom!r}")
             messages.append({"role": "user", "content": _indice_correctif(agent, historique)})
 
-        # Garde-fou : le modèle a dérapé malgré les relances → on force l'action de référence.
+        # Garde-fou : le modèle a dérapé malgré les relances, ou le service a flanché → on force l'action de référence.
         agent.trace.log(profondeur, agent.nom, "garde-fou", action_ref.nom or action_ref.type,
                         {"raison": raison})
         return action_ref
 
     async def _appeler(self, messages) -> str:
+        """Appelle le service. Lève `_PannePassagere`, ou `ServiceLLMIndisponible` si c'est définitif."""
+        try:
+            contenu = await self._requete(messages)
+        except (httpx.ConnectError, httpx.UnsupportedProtocol, httpx.InvalidURL) as erreur:
+            raise ServiceLLMIndisponible(
+                f"Service LLM injoignable sur {self.config.llm_base_url}. Démarrer LLM-Service, "
+                "ou mettre LLM_PROVIDER=fake pour tourner sans modèle."
+            ) from erreur
+        except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as erreur:
+            code = erreur.response.status_code if isinstance(erreur, httpx.HTTPStatusError) else None
+            if code and code < 500 and code not in (408, 429):
+                raise ServiceLLMIndisponible(
+                    f"Le service LLM refuse la requête (HTTP {code}). "
+                    "Vérifier LLM_API_KEY, LLM_MODEL et LLM_BASE_URL."
+                ) from erreur
+            self.pannes += 1
+            panne = f"HTTP {code}" if code else type(erreur).__name__
+            if self.pannes >= self.max_pannes:
+                raise ServiceLLMIndisponible(
+                    f"Le service LLM a échoué {self.pannes} fois de suite ({panne})."
+                ) from erreur
+            raise _PannePassagere(f"panne du service LLM : {panne}") from erreur
+        self.pannes = 0
+        return contenu
+
+    async def _requete(self, messages) -> str:
+        cle = self.config.llm_api_key   # sans clé, pas d'en-tête : « Bearer » seul est invalide en HTTP
         reponse = await self.client.post(
             f"{self.config.llm_base_url.rstrip('/')}/chat/completions",
-            headers={"Authorization": f"Bearer {self.config.llm_api_key}"},
+            headers={"Authorization": f"Bearer {cle}"} if cle else {},
             json={
                 "model": self.config.llm_model,
                 "messages": messages,
@@ -456,21 +507,13 @@ class CerveauLLM:
         return reponse.json()["choices"][0]["message"].get("content") or ""
 
 
-def _extraire_json(texte: str):
-    """Décode un objet JSON, en tolérant d'éventuels caractères autour."""
-    if not texte:
-        return None
-    try:
-        return json.loads(texte)
-    except (ValueError, TypeError):
-        pass
+def _extraire_json(texte: str) -> dict | None:
+    """Décode un OBJET JSON (pas une liste ni un nombre), en tolérant du texte autour."""
     debut, fin = texte.find("{"), texte.rfind("}")
-    if 0 <= debut < fin:
-        try:
-            return json.loads(texte[debut:fin + 1])
-        except (ValueError, TypeError):
-            return None
-    return None
+    try:
+        return json.loads(texte[debut:fin + 1]) if 0 <= debut < fin else None
+    except ValueError:
+        return None
 
 
 def _accord(donnees: dict, action_ref: Action, noms_valides: list[str]) -> bool:
@@ -507,4 +550,6 @@ def construire_cerveau(config):
     """Fabrique le cerveau selon la configuration (`LLM_PROVIDER`)."""
     if config.provider == "llm":
         return CerveauLLM(config)
-    return CerveauFake()
+    if config.provider == "fake":
+        return CerveauFake()
+    raise ValueError(f"LLM_PROVIDER={config.provider!r} inconnu : mettre « fake » ou « llm ».")
