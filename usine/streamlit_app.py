@@ -223,32 +223,47 @@ with st.sidebar:
 
 commande = st.text_input("Commande à produire", value="2 motos + 2 voitures")
 
-if st.button("Lancer la production", type="primary"):
+lancer = st.button("Lancer la production", type="primary")
+# Attente et message d'arrêt AU-DESSUS du déroulé : en dessous, ils sortent de l'écran.
+statut = st.empty()
+
+if lancer:
     renderer = MODES[mode]()
-
     trace = Trace(on_event=renderer.on_event)
-    with st.spinner("Production en cours… (l'affichage se met à jour au fur et à mesure)"):
+    # Gardée dès maintenant : tout clic relance ce script, et le déroulé doit rester lisible.
+    production = st.session_state["production"] = {
+        "journal": trace.journal, "etat": None,
+        "erreur": "Production interrompue avant la fin : la page a été relancée.",
+    }
+    with statut, st.spinner("Production en cours… (l'affichage se met à jour au fur et à mesure)"):
         try:
-            sortie = asyncio.run(lancer_commande(commande, config, trace))
+            production["etat"] = asyncio.run(lancer_commande(commande, config, trace))["etat"]
+            production["erreur"] = None
         except (ValueError, ServiceLLMIndisponible, OutilEnErreur) as erreur:
-            st.error(f"Production arrêtée. {erreur}")
-            st.stop()
-    renderer.finalize(sortie)
-
-    journal = sortie["trace"].journal
-
-    st.subheader("Résumé")
-    colonnes = st.columns(3)
-    colonnes[0].metric("Événements", len(journal))
-    colonnes[1].metric(
-        "Stock final", " · ".join(f"{p}:{n}" for p, n in sortie["etat"]["stock"].items())
-    )
-    machines_livrees = sum(1 for s in sortie["etat"]["suivi"].values() if s == "livrée")
-    colonnes[2].metric("Machines livrées", machines_livrees)
-
-    with st.expander("Voir le journal brut (JSON)"):
-        st.json(journal)
-    with st.expander("Voir l'état final (stock + suivi)"):
-        st.json(sortie["etat"])
+            production["erreur"] = f"Production arrêtée. {erreur}"
+elif production := st.session_state.get("production"):
+    renderer = MODES[mode]()   # même déroulé, rejoué dans le mode choisi
+    for evenement in production["journal"]:
+        renderer.on_event(evenement)
 else:
     st.info("Choisis un **mode d'affichage** (barre latérale), saisis une commande, puis clique sur **Lancer la production**.")
+    st.stop()
+
+if production["erreur"]:
+    statut.error(production["erreur"])
+    st.stop()
+renderer.finalize(production)
+
+journal, etat = production["journal"], production["etat"]
+
+st.subheader("Résumé")
+colonnes = st.columns(3)
+colonnes[0].metric("Événements", len(journal))
+colonnes[1].metric("Stock final", " · ".join(f"{p}:{n}" for p, n in etat["stock"].items()))
+machines_livrees = sum(1 for s in etat["suivi"].values() if s == "livrée")
+colonnes[2].metric("Machines livrées", machines_livrees)
+
+with st.expander("Voir le journal brut (JSON)"):
+    st.json(journal)
+with st.expander("Voir l'état final (stock + suivi)"):
+    st.json(etat)
