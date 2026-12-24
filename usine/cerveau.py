@@ -523,13 +523,14 @@ def _accord(donnees: dict, action_ref: Action, noms_valides: list[str]) -> bool:
     tolère une étourderie fréquente du petit modèle : mettre le nom de l'outil dans le
     champ « action » (ex. {"action": "suivi_commande", "nom": "suivi_commande"}). On
     récupère donc son intention en cherchant un nom d'action valide dans les deux champs.
-    Pour « terminer », il faut que le modèle dise « terminer » sans viser d'outil.
+    Pour « terminer », il faut que le modèle dise « terminer », dans l'un ou l'autre champ,
+    sans viser d'outil : {"action": "outil", "nom": "terminer"} est fréquent en vrai.
     """
     action = str(donnees.get("action") or "").strip()
     nom = str(donnees.get("nom") or "").strip()
     intention = nom if nom in noms_valides else (action if action in noms_valides else None)
     if action_ref.type == "terminer":
-        return intention is None and action.lower() == "terminer"
+        return intention is None and "terminer" in (action.lower(), nom.lower())
     return intention == action_ref.nom
 
 

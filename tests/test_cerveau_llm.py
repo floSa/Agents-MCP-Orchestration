@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from usine import cerveau as module_cerveau
-from usine.cerveau import ServiceLLMIndisponible, _extraire_json
+from usine.cerveau import Action, ServiceLLMIndisponible, _accord, _extraire_json
 from usine.config import Config
 from usine.orchestration import lancer_commande
 from usine.trace import Trace
@@ -79,6 +79,14 @@ def test_modele_qui_deraille_production_correcte(service, contenu):
     sortie = produire(url)
     assert sortie["etat"]["suivi"] == {"moto#1": "livrée"}
     assert evenements(sortie["trace"], "garde-fou")
+
+
+@pytest.mark.parametrize("donnees, attendu", [
+    ({"action": "terminer"}, True), ({"action": "outil", "nom": "terminer"}, True),
+    ({"action": "terminer", "nom": "livrer"}, False), ({"action": "outil", "nom": ""}, False),
+])
+def test_terminer_reconnu_dans_les_deux_champs(donnees, attendu):
+    assert _accord(donnees, Action("terminer"), ["livrer"]) is attendu
 
 
 def test_bon_choix_accepte_sans_correction(service):
