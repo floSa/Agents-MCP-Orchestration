@@ -29,7 +29,6 @@ if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 
 import streamlit as st  # noqa: E402
-import streamlit.components.v1 as components  # noqa: E402
 
 from usine import rendu  # noqa: E402
 from usine.agent import OutilEnErreur  # noqa: E402
@@ -126,12 +125,9 @@ class DiagrammeSequence(Renderer):
         self.dessiner()
 
     def dessiner(self) -> None:
-        # On utilise components.html (iframe) et NON st.html : Mermaid a besoin d'exécuter du
-        # JavaScript, ce qui n'est fiable que dans l'iframe « srcdoc » de components.html.
-        # (components.html est déprécié mais fonctionnel ; à migrer si une version le retire.)
+        # Une iframe et NON st.html : Mermaid a besoin d'exécuter du JavaScript.
         source = rendu.mermaid_sequence(self.evenements)
-        with self.zone.container():
-            components.html(rendu.bloc_mermaid_html(source), height=540, scrolling=True)
+        self.zone.iframe(rendu.bloc_mermaid_html(source), height=540)
 
     def on_event(self, evenement: dict) -> None:
         # objectif/observation/cerveau n'ajoutent rien à une séquence → on évite de re-rendre.

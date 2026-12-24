@@ -39,6 +39,12 @@ def test_rien_de_parasite_a_l_ecran(page, mode):
     assert not [m.value for m in produire(page, mode).markdown if "Ellipsis" in m.value]
 
 
+def test_diagramme_sans_le_composant_retire_par_streamlit(page, monkeypatch):
+    """`components.html` doit disparaître de Streamlit : le diagramme passe par `st.iframe`."""
+    monkeypatch.setattr(components, "html", lambda *a, **k: pytest.fail("components.html appelé"))
+    assert produire(page, "Diagramme de séquence").get("iframe")
+
+
 def test_le_deroule_reste_apres_un_changement_de_mode(page):
     produire(page, "Graphe animé")
     page.radio[0].set_value("Tableau structuré").run()
@@ -81,10 +87,9 @@ def test_message_d_arret_au_dessus_du_deroule(page, monkeypatch):
 def test_grande_commande_sans_tout_redessiner_a_chaque_action(page, mode, monkeypatch):
     """Un dessin par action figeait le navigateur plusieurs minutes sur 24 camions."""
     dessins = []
-    for nom in ("markdown", "dataframe", "graphviz_chart", "html"):
-        cible = components if nom == "html" else DeltaGenerator
-        original = getattr(cible, nom)
-        monkeypatch.setattr(cible, nom, lambda *a, _o=original, **k: (dessins.append(1), _o(*a, **k))[1])
+    for nom in ("markdown", "dataframe", "graphviz_chart", "iframe"):
+        original = getattr(DeltaGenerator, nom)
+        monkeypatch.setattr(DeltaGenerator, nom, lambda *a, _o=original, **k: (dessins.append(1), _o(*a, **k))[1])
     page.run()
     page.radio[0].set_value(mode)
     page.text_input[0].set_value("24 camions")
