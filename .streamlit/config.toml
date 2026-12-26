@@ -1,0 +1,6 @@
+# Lancement local : interface sur cette machine seulement (elle n'a pas de mot de passe).
+[server]
+address = "127.0.0.1"
+
+[browser]
+gatherUsageStats = false
