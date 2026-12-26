@@ -300,7 +300,7 @@ renderer.finalize(production)
 journal, etat = production["journal"], production["etat"]
 
 st.subheader("Résumé")
-colonnes = st.columns(3)
+colonnes = st.columns([1, 2, 1])  # le stock final ne tient pas dans un tiers
 colonnes[0].metric("Événements", len(journal))
 colonnes[1].metric("Stock final", " · ".join(f"{p}:{n}" for p, n in etat["stock"].items()))
 machines_livrees = sum(1 for s in etat["suivi"].values() if s == "livrée")
