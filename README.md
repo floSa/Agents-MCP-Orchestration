@@ -37,7 +37,7 @@ Agents-MCP-Orchestration/
 │   ├── config.py              <- recettes + configuration LLM
 │   ├── etat.py                <- etat partage : stock + suivi_commande
 │   ├── trace.py               <- journal d'evenements (pour Streamlit)
-│   ├── cerveau.py             <- le "cerveau" : mode fake (deterministe) ou llm (service LLM central)
+│   ├── cerveau.py             <- le "cerveau" : mode fake (deterministe) ou llm (serveur de modele)
 │   ├── agent.py               <- classe Agent + boucle ReAct generique
 │   ├── mcp_servers.py         <- les MCP (FastMCP) : atelier, fabrication, fournisseur
 │   ├── orchestration.py       <- assemble les agents et lance une commande
@@ -47,7 +47,7 @@ Agents-MCP-Orchestration/
 ├── tests/                     <- regles de l'usine, cerveau LLM et interface (pytest)
 ├── pyproject.toml             <- dependances (uv)
 ├── Dockerfile
-├── docker-compose.yml         <- l'app Streamlit (branchee sur le service LLM central)
+├── docker-compose.yml         <- l'app Streamlit (mode fake ou serveur de modele)
 └── .env.example               <- variables de configuration
 ```
 
@@ -81,32 +81,23 @@ pour les rejouer a l'identique. `STOCK_INITIAL` regle le stock de depart (voir `
 Une commande accepte 24 machines au plus (motos, voitures, camions) ; une commande mal comprise est
 refusee, avec un message.
 
-Pour brancher le cerveau sur le service LLM central (repo `LLM-Service`, API compatible OpenAI,
-modele `chat`), demarrer d'abord le service (`./scripts/demarrer.sh` depuis `LLM-Service/service/`),
-puis :
+Pour brancher le cerveau sur un vrai modele, il faut un serveur compatible OpenAI (llama.cpp,
+LiteLLM, vLLM, Ollama...). Ce depot n'en fournit pas et ne telecharge aucun modele.
 
 ```bash
-cp .env.example .env     # puis LLM_PROVIDER=llm
-# Cle propre de l'application (jamais la cle maitresse de LLM-Service), ecrite dans le .env :
-~/mes_projets/Projet-IA/LLM-Service/service/scripts/cle.sh creer agents-mcp-orchestration \
-  --dans "$PWD/.env" --noms LLM_BASE_URL,LLM_API_KEY --hote
+cp .env.example .env     # puis LLM_PROVIDER=llm, LLM_BASE_URL, LLM_MODEL, LLM_API_KEY
 uv run python -m usine.main "2 motos + 2 voitures"
 ```
 
 `LLM_PROVIDER` doit valoir `llm` pour appeler le vrai modele (avec `fake`, la cle n'est pas
-utilisee). `--hote` ecrit l'adresse `http://127.0.0.1:8080/v1` ; en conteneur, le compose force
-`http://llm-central:8080/v1`. Procedure complete :
-`LLM-Service/documentation/brancher-une-application.md`.
-Revocation : `./scripts/cle.sh revoquer agents-mcp-orchestration` ; consommation :
-`./scripts/cle.sh consommation` (depuis `LLM-Service/service/`). Ces chemins sont ceux de la branche
-`service-llamacpp` de LLM-Service.
+utilisee). Par defaut : `http://127.0.0.1:8080/v1`, modele `chat`.
 
 Essai du 24/12/2026, meme modele (Qwen3.5-4B) : 5 commandes, 21 machines, toutes livrees avec un stock
 juste. Le modele choisit seul la bonne action 482 fois sur 489 ; le reste est rattrape par les
 garde-fous. Compter environ 0,4 s par decision, soit 10 s pour une voiture et 30 s pour
 `2 motos + 2 voitures`.
 
-Pour verifier le service : `curl -H "Authorization: Bearer <cle>" http://127.0.0.1:8080/v1/models`
+Pour verifier le serveur : `curl -H "Authorization: Bearer <cle>" http://127.0.0.1:8080/v1/models`
 doit lister `chat`. La cle reste dans le `.env` local, jamais dans git. La reflexion du modele est coupee par requete
 (`LLM_THINKING=1` pour l'activer : tres lent, de 5 a 50 s par decision, soit plusieurs minutes pour
 une seule moto ; la reflexion est limitee a 1 024 jetons par decision). Contexte : 16 384 jetons par requete.
@@ -116,13 +107,15 @@ une seule moto ; la reflexion est limitee a 1 024 jetons par decision). Contexte
 ## Lancer avec Docker
 
 ```bash
+docker network create llm-net   # une fois ; sans effet s'il existe deja (message d'erreur a ignorer)
 docker compose up --build
 ```
 
 - `app` : l'interface Streamlit, exposee sur http://localhost:8501. Elle rejoint le reseau externe
-  `llm-net` (cree par LLM-Service) et joint le service central sur `http://llm-central:8080/v1`.
-- Prerequis : le reseau `llm-net` existe (cree par LLM-Service), meme en mode `fake`. En mode `llm` :
-  LLM-Service demarre et `LLM_API_KEY` renseignee dans le `.env`.
+  `llm-net` et, en mode `llm`, appelle `http://llm-central:8080/v1`.
+- Prerequis : le reseau `llm-net` existe, meme en mode `fake`. En mode `llm` : votre serveur de
+  modele sur ce reseau sous le nom `llm-central` (ou changer `LLM_BASE_URL` dans
+  `docker-compose.yml`), et `LLM_API_KEY` renseignee dans le `.env`.
 - Image : Python 3.12, dependances exactes de `uv.lock`, utilisateur non root, controle de sante.
   Port ouvert sur cette machine seulement (l'app n'a pas de mot de passe).
 - L'ancien service `ollama` embarque a ete retire du compose (reste dans l'historique git).
@@ -134,7 +127,7 @@ docker compose up --build
 | `LLM_PROVIDER` | Effet |
 |---|---|
 | `fake` (defaut) | Cerveau deterministe qui applique les regles, sans modele ni service — pratique pour comprendre et tester l'arbre d'agents. |
-| `llm` | Les agents decident via le modele `chat` du service LLM central (`ollama` accepte comme ancien alias). |
+| `llm` | Les agents decident via le modele de votre serveur (`ollama` accepte comme ancien alias). |
 
 En mode `llm`, le deroule reste celui des regles : une reponse invalide du modele est relancee deux
 fois, puis corrigee (evenement `garde-fou` du journal). Sur une panne passagere du service, la

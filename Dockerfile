@@ -1,5 +1,5 @@
 # Image de l'application (interface Streamlit + agents).
-# Le LLM est fourni par le service central LLM-Service (voir docker-compose.yml).
+# Aucun modèle dans l'image : voir docker-compose.yml.
 FROM python:3.12-slim
 
 WORKDIR /app

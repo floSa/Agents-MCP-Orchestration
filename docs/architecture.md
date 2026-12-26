@@ -138,14 +138,14 @@ Pour chaque machine de la commande :
 ## 6. Technique
 
 - Python 3.12 à 3.14.
-- LLM : modele `chat` du service LLM central (API compatible OpenAI, `/v1/chat/completions`). Un mode `fake` (cerveau deterministe) permet
+- LLM : modele `chat` d'un serveur compatible OpenAI (`/v1/chat/completions`). Un mode `fake` (cerveau deterministe) permet
   de tout faire tourner sans LLM, pour tester l'arbre d'agents.
 - MCP : FastMCP — un serveur par agent, appele via un client en memoire (pas de sous-process).
 - Outils : des stubs (renvoient un texte) pour livrer et chercher un fournisseur ; la commande, le
   suivi et le stock sont bien tenus ; fournir_pieces tire un nombre aleatoire de 1 a 5.
 - Suivi : chaque action (agent, outil, args, resultat, profondeur) est journalisee -> affichee
   dans Streamlit.
-- Docker : l'app Streamlit via docker compose, reseau externe `llm-net` vers le service central.
+- Docker : l'app Streamlit via docker compose, reseau externe `llm-net` vers le serveur de modele.
 
 Voir [`schema_architecture.svg`](schema_architecture.svg) pour la version dessinee, et le
 [README](../README.md) pour le lancement.

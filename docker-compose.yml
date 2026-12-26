@@ -1,6 +1,6 @@
-# Application : interface Streamlit + agents, branchée sur le service LLM central
-# (repo LLM-Service, API compatible OpenAI). Prérequis : le service central tourne
-# (conteneur « llm-central » sur le réseau externe « llm-net », créé par LLM-Service).
+# Application : interface Streamlit + agents. Prérequis : le réseau externe « llm-net »
+# (docker network create llm-net). En mode llm, un serveur compatible OpenAI doit y répondre
+# sous le nom « llm-central ».
 #
 # L'ancien service `ollama` embarqué a été retiré (voir l'historique git). Son volume
 # `ollama_data`, s'il existe sur la machine, n'est pas supprimé.
@@ -23,4 +23,4 @@ services:
 
 networks:
   llm-net:
-    external: true   # créé par LLM-Service, pas par ce projet
+    external: true   # non créé par ce projet

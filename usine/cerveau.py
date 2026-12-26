@@ -473,7 +473,7 @@ class CerveauLLM:
             contenu = await self._requete(messages)
         except (httpx.ConnectError, httpx.UnsupportedProtocol, httpx.InvalidURL) as erreur:
             raise ServiceLLMIndisponible(
-                f"Service LLM injoignable sur {self.config.llm_base_url}. Démarrer LLM-Service, "
+                f"Service LLM injoignable sur {self.config.llm_base_url}. Démarrer le serveur de modèle, "
                 "ou mettre LLM_PROVIDER=fake pour tourner sans modèle."
             ) from erreur
         except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as erreur:
