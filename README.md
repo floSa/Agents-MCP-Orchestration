@@ -1,5 +1,17 @@
 # MCP-Orchestration — Usine d'agents
 
+**Ce projet montre comment quatre agents se repartissent une commande : un orchestrateur delegue a
+des sous-agents, jusqu'a deux niveaux de profondeur, qui agissent sur un stock partage avec des
+outils MCP, et chaque action se suit a l'ecran.** Il tourne sans aucun modele (mode `fake`) ou avec
+un serveur de modele.
+
+<p align="center">
+  <img src="docs/arbre-agents.png" width="390"
+       alt="Interface pendant la commande 2 motos + 2 voitures : le Fournisseur est actif, sous le Fabricant et le Chef d'usine ; l'Assembleur a deja travaille">
+  <br>
+  <em>Capture de l'interface en mode <code>fake</code>, pendant la commande (ralentie pour la prise de vue).</em>
+</p>
+
 Tutoriel d'orchestration multi-agents + MCP sur un fil rouge concret : une usine qui fabrique
 des machines a la commande. On y voit, sur un seul exemple, les cas de figure de l'orchestration :
 orchestrateur, sous-agents, boucles, reutilisation d'agents, profondeur (un agent qui appelle un
@@ -32,6 +44,7 @@ Agents-MCP-Orchestration/
 ├── README.md
 ├── docs/
 │   ├── architecture.md        <- LA spec (agents, MCP, outils, flux, regles)
+│   ├── arbre-agents.png       <- la capture en tete de ce README
 │   └── schema_architecture.svg
 ├── usine/                     <- le package Python
 │   ├── config.py              <- recettes + configuration LLM
@@ -58,6 +71,8 @@ Agents-MCP-Orchestration/
 Prerequis : [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/floSa/Agents-MCP-Orchestration.git
+cd Agents-MCP-Orchestration
 uv sync                       # cree l'env et installe les dependances
 
 # 1) Demo en ligne de commande, SANS LLM (cerveau deterministe) :
